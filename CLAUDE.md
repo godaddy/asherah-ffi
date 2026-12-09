@@ -19,6 +19,8 @@ Python, Java, .NET, Ruby, and Go.
 - `asherah-dotnet/` — .NET bindings (P/Invoke)
 - `asherah-ruby/` — Ruby bindings (FFI gem)
 - `asherah-go/` — Go bindings (purego, no cgo)
+- `asherah-go-wasm/` — Go bindings with the core as WebAssembly (wazero, no native library)
+- `asherah-wasm/` — The core as a wasm32-wasip1 module for asherah-go-wasm; I/O through host imports
 - `benchmarks/` — Cross-language benchmarks
 - `samples/` — Usage examples for each language
 - `e2e/` — End-to-end tests against published packages

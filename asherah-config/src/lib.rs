@@ -8,6 +8,7 @@ use anyhow::{anyhow, Context, Result};
 use serde::Deserialize;
 use std::collections::HashMap;
 
+#[cfg(feature = "net")]
 type Factory = asherah::session::PublicFactory<
     asherah::aead::AES256GCM,
     asherah::builders::DynKms,
@@ -471,6 +472,7 @@ fn resolve_rdbms_connection(
 }
 
 /// Build a factory from structured config — no env var side effects.
+#[cfg(feature = "net")]
 pub fn factory_from_config(config: &ConfigOptions) -> Result<(Factory, AppliedConfig)> {
     let (mut resolved, applied) = config.resolve()?;
     let mut config_drift_guard = config.config_drift_guard_options();
@@ -483,6 +485,7 @@ pub fn factory_from_config(config: &ConfigOptions) -> Result<(Factory, AppliedCo
 }
 
 /// Async variant — safe for concurrent use since no env vars are written.
+#[cfg(feature = "net")]
 pub async fn factory_from_config_async(config: &ConfigOptions) -> Result<(Factory, AppliedConfig)> {
     let (mut resolved, applied) = config.resolve()?;
     let mut config_drift_guard = config.config_drift_guard_options();
@@ -500,7 +503,7 @@ pub async fn factory_from_config_async(config: &ConfigOptions) -> Result<(Factor
 /// while preserving order. This gives every language binding the env-based
 /// recovery lever even when it has no first-class config field for it yet.
 /// Only reads env (never writes), so it is safe for concurrent use.
-fn merge_runtime_env_overrides(
+pub fn merge_runtime_env_overrides(
     resolved: &mut ResolvedConfig,
     config_drift_guard: &mut ConfigDriftGuardOptions,
 ) {

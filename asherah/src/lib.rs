@@ -24,9 +24,13 @@ pub mod config;
 pub mod config_drift_guard;
 pub mod internal;
 pub mod kms;
+#[cfg(feature = "net")]
 pub mod kms_aws;
+#[cfg(feature = "net")]
 pub mod kms_aws_envelope;
+#[cfg(feature = "net")]
 pub mod kms_builders;
+#[cfg(feature = "net")]
 pub mod kms_multi;
 #[cfg(feature = "secrets-manager")]
 pub mod kms_secrets_manager;
@@ -72,6 +76,7 @@ pub mod store;
 pub mod traits;
 pub mod types;
 // Crate-private helpers (not re-exported)
+#[cfg(feature = "net")]
 mod aws_sdk_load;
 
 pub use api::new_session_factory_with_options as NewSessionFactoryWithOptions;

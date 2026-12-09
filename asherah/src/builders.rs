@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
+#[cfg(feature = "net")]
 use anyhow::Context as _;
 use async_trait::async_trait;
 use percent_encoding::{percent_encode, NON_ALPHANUMERIC};
 
 use crate::traits::Metastore;
 
+#[cfg(feature = "net")]
 type MetastoreEnvResult = (Arc<dyn Metastore>, String, String, Option<String>);
 
 /// Classify a connection string as MySQL, Postgres, or SQLite.
@@ -183,6 +185,7 @@ pub struct FromEnvResult<M: Metastore + Clone + 'static> {
 // Supported env vars:
 //  SERVICE_NAME, PRODUCT_ID, REGION_SUFFIX
 //  POSTGRES_URL | MYSQL_URL | (DDB_TABLE [+ AWS_REGION/AWS_ENDPOINT_URL])
+#[cfg(feature = "net")]
 pub fn metastore_from_env() -> anyhow::Result<MetastoreEnvResult> {
     let service = std::env::var("SERVICE_NAME").unwrap_or_else(|_| "service".to_string());
     let product = std::env::var("PRODUCT_ID").unwrap_or_else(|_| "product".to_string());
@@ -605,6 +608,7 @@ fn build_config_from_policy(
     cfg
 }
 
+#[cfg(feature = "net")]
 #[allow(unused_variables)]
 fn build_metastore(
     ms: &MetastoreConfig,
@@ -691,6 +695,7 @@ fn build_metastore(
     }
 }
 
+#[cfg(feature = "net")]
 #[allow(unused_variables)]
 async fn build_metastore_async(
     ms: &MetastoreConfig,
@@ -806,7 +811,7 @@ pub const TEST_DEBUG_STATIC_MASTER_KEY_HEX: &str =
 ///
 /// Errors when the map is empty, when an entry has an empty region name or
 /// key ARN, or when `preferred_region` is set but absent from the map.
-fn order_region_map(
+pub fn order_region_map(
     regions: &std::collections::HashMap<String, String>,
     preferred_region: Option<&str>,
 ) -> anyhow::Result<(Vec<(String, String)>, usize)> {
@@ -847,7 +852,7 @@ fn order_region_map(
     Ok((entries, pref_idx))
 }
 
-fn decode_static_key_hex(hex: &str) -> anyhow::Result<zeroize::Zeroizing<Vec<u8>>> {
+pub fn decode_static_key_hex(hex: &str) -> anyhow::Result<zeroize::Zeroizing<Vec<u8>>> {
     if !hex.len().is_multiple_of(2) {
         anyhow::bail!(
             "STATIC_MASTER_KEY_HEX has odd length ({}) — must be even",
@@ -872,6 +877,7 @@ fn decode_static_key_hex(hex: &str) -> anyhow::Result<zeroize::Zeroizing<Vec<u8>
     Ok(key)
 }
 
+#[cfg(feature = "net")]
 #[allow(unused_variables)]
 fn build_kms(
     kms: &KmsConfig,
@@ -965,6 +971,7 @@ fn build_kms(
     }
 }
 
+#[cfg(feature = "net")]
 #[allow(unused_variables)]
 async fn build_kms_async(
     kms: &KmsConfig,
@@ -1040,6 +1047,7 @@ async fn build_kms_async(
 }
 
 /// Build a factory from fully resolved config — no env var reads or writes.
+#[cfg(feature = "net")]
 pub fn factory_from_resolved(
     config: &ResolvedConfig,
 ) -> anyhow::Result<crate::session::PublicFactory<crate::aead::AES256GCM, DynKms, DynMetastore>> {
@@ -1048,6 +1056,7 @@ pub fn factory_from_resolved(
 
 /// Build a factory from fully resolved config with explicit config-drift guard
 /// repair options.
+#[cfg(feature = "net")]
 pub fn factory_from_resolved_with_config_drift_guard(
     config: &ResolvedConfig,
     config_drift_guard: ConfigDriftGuardOptions,
@@ -1055,6 +1064,22 @@ pub fn factory_from_resolved_with_config_drift_guard(
     crate::process_hardening::ensure_process_hardened()
         .context("failed to initialize process hardening")?;
     let aws_profile_name = config.aws_profile_name.as_deref();
+    let store_dyn = build_metastore(&config.metastore, aws_profile_name)?;
+    let crypto = Arc::new(crate::aead::AES256GCM::new());
+    let kms_dyn = build_kms(&config.kms, &crypto, aws_profile_name)?;
+    factory_from_resolved_with_backends(config, config_drift_guard, store_dyn, kms_dyn, crypto)
+}
+
+/// Builds the factory from resolved config around a metastore and KMS the caller
+/// built (the WebAssembly core's host-backed ones): policy, effective region
+/// suffix and the config drift guard, as for the built-in backends.
+pub fn factory_from_resolved_with_backends(
+    config: &ResolvedConfig,
+    config_drift_guard: ConfigDriftGuardOptions,
+    store_dyn: Arc<dyn Metastore>,
+    kms_dyn: Arc<dyn crate::traits::KeyManagementService>,
+    crypto: Arc<crate::aead::AES256GCM>,
+) -> anyhow::Result<crate::session::PublicFactory<crate::aead::AES256GCM, DynKms, DynMetastore>> {
     let cfg = build_config_from_policy(
         &config.service_name,
         &config.product_id,
@@ -1063,18 +1088,7 @@ pub fn factory_from_resolved_with_config_drift_guard(
         config.self_heal_recovered_keys,
         &config.policy,
     );
-    let store_dyn = build_metastore(&config.metastore, aws_profile_name)?;
-    let effective_region_suffix = store_dyn
-        .region_suffix()
-        .filter(|suffix| !suffix.is_empty())
-        .or_else(|| {
-            config
-                .region_suffix
-                .clone()
-                .filter(|suffix| !suffix.is_empty())
-        });
-    let crypto = Arc::new(crate::aead::AES256GCM::new());
-    let kms_dyn = build_kms(&config.kms, &crypto, aws_profile_name)?;
+    let effective_region_suffix = effective_region_suffix(store_dyn.as_ref(), config);
     crate::config_drift_guard::enforce_config_drift_guard(
         store_dyn.as_ref(),
         config,
@@ -1086,7 +1100,21 @@ pub fn factory_from_resolved_with_config_drift_guard(
     Ok(crate::api::new_session_factory(cfg, metastore, kms, crypto))
 }
 
+/// The metastore's region suffix (DynamoDB's resolved region), else the configured one.
+fn effective_region_suffix(store: &dyn Metastore, config: &ResolvedConfig) -> Option<String> {
+    store
+        .region_suffix()
+        .filter(|suffix| !suffix.is_empty())
+        .or_else(|| {
+            config
+                .region_suffix
+                .clone()
+                .filter(|suffix| !suffix.is_empty())
+        })
+}
+
 /// Async variant of factory_from_resolved.
+#[cfg(feature = "net")]
 pub async fn factory_from_resolved_async(
     config: &ResolvedConfig,
 ) -> anyhow::Result<crate::session::PublicFactory<crate::aead::AES256GCM, DynKms, DynMetastore>> {
@@ -1095,6 +1123,7 @@ pub async fn factory_from_resolved_async(
 }
 
 /// Async variant of factory_from_resolved_with_config_drift_guard.
+#[cfg(feature = "net")]
 pub async fn factory_from_resolved_with_config_drift_guard_async(
     config: &ResolvedConfig,
     config_drift_guard: ConfigDriftGuardOptions,
@@ -1111,15 +1140,7 @@ pub async fn factory_from_resolved_with_config_drift_guard_async(
         &config.policy,
     );
     let store_dyn = build_metastore_async(&config.metastore, aws_profile_name).await?;
-    let effective_region_suffix = store_dyn
-        .region_suffix()
-        .filter(|suffix| !suffix.is_empty())
-        .or_else(|| {
-            config
-                .region_suffix
-                .clone()
-                .filter(|suffix| !suffix.is_empty())
-        });
+    let effective_region_suffix = effective_region_suffix(store_dyn.as_ref(), config);
     let crypto = Arc::new(crate::aead::AES256GCM::new());
     let kms_dyn = build_kms_async(&config.kms, &crypto, aws_profile_name).await?;
     crate::config_drift_guard::enforce_config_drift_guard_async(
@@ -1358,6 +1379,7 @@ pub fn resolve_from_env() -> anyhow::Result<ResolvedConfig> {
 }
 
 /// Build a full PublicFactory from environment variables.
+#[cfg(feature = "net")]
 pub fn factory_from_env(
 ) -> anyhow::Result<crate::session::PublicFactory<crate::aead::AES256GCM, DynKms, DynMetastore>> {
     let resolved = resolve_from_env()?;
@@ -1366,6 +1388,7 @@ pub fn factory_from_env(
 
 /// Async variant of metastore_from_env — uses async constructors for DynamoDB.
 /// Postgres uses spawn_blocking (sync crate). MySQL/SQLite/memory are sync-safe.
+#[cfg(feature = "net")]
 pub async fn metastore_from_env_async() -> anyhow::Result<MetastoreEnvResult> {
     let service = std::env::var("SERVICE_NAME").unwrap_or_else(|_| "service".to_string());
     let product = std::env::var("PRODUCT_ID").unwrap_or_else(|_| "product".to_string());
@@ -1438,6 +1461,7 @@ pub async fn metastore_from_env_async() -> anyhow::Result<MetastoreEnvResult> {
 }
 
 /// Async variant of factory_from_env — uses async constructors for DynamoDB/KMS.
+#[cfg(feature = "net")]
 pub async fn factory_from_env_async(
 ) -> anyhow::Result<crate::session::PublicFactory<crate::aead::AES256GCM, DynKms, DynMetastore>> {
     let resolved = resolve_from_env()?;

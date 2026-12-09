@@ -172,7 +172,7 @@ do_lint() {
     # warm cache is similar to the single-shot version. The five groups
     # together cover every workspace member.
     run_test "cargo clippy (foundations)" \
-        cargo clippy -p asherah-config -p asherah-cobhan --all-targets --all-features -- -D warnings
+        cargo clippy -p asherah-config -p asherah-cobhan -p asherah-wasm --all-targets --all-features -- -D warnings
     run_test "cargo clippy (core)" \
         cargo clippy -p asherah --all-targets --all-features -- -D warnings
     run_test "cargo clippy (ffi+server)" \

@@ -1,4 +1,6 @@
-use crate::cache::{CacheCheck, CachePolicy, KeyCacher, NeverCache, SimpleKeyCache};
+#[cfg(feature = "net")]
+use crate::cache::CacheCheck;
+use crate::cache::{CachePolicy, KeyCacher, NeverCache, SimpleKeyCache};
 use crate::config::Config;
 use crate::internal::crypto_key::{
     generate_key, generate_key_with_key_schedule_cache, is_key_expired,
@@ -1298,6 +1300,7 @@ impl<A: AEAD + Clone, K: KeyManagementService + Clone, M: Metastore + Clone>
         None
     }
 
+    #[cfg(feature = "net")]
     async fn ik_from_ekr_for_recovery_async(
         &self,
         ekr: &EnvelopeKeyRecord,
@@ -1317,6 +1320,7 @@ impl<A: AEAD + Clone, K: KeyManagementService + Clone, M: Metastore + Clone>
     }
 
     /// Async counterpart to [`Self::self_heal_copy`].
+    #[cfg(feature = "net")]
     async fn self_heal_copy_async(&self, pmeta: &KeyMeta, found_id: &str, found: &EnvelopeKeyRecord)
     where
         A: 'static,
@@ -1345,6 +1349,7 @@ impl<A: AEAD + Clone, K: KeyManagementService + Clone, M: Metastore + Clone>
 
     /// Async counterpart to [`Self::recover_decrypt`]. Mirrors the sync logic
     /// using the async metastore methods.
+    #[cfg(feature = "net")]
     async fn recover_decrypt_async(
         &self,
         enc_drk: &[u8],
@@ -1592,6 +1597,7 @@ impl<A: AEAD + Clone, K: KeyManagementService + Clone, M: Metastore + Clone>
 // ── Async methods for PublicSession ──────────────────────────────────
 // These use async metastore/KMS methods and the cache check+insert pattern
 // so they never need spawn_blocking or block_on.
+#[cfg(feature = "net")]
 #[allow(clippy::same_name_method, clippy::multiple_inherent_impl)]
 impl<
         A: AEAD + Clone + 'static,

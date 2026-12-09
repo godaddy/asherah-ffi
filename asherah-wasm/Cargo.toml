@@ -1,0 +1,24 @@
+[package]
+name = "asherah-wasm"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "Asherah's envelope core as a WebAssembly module, for asherah-go-wasm."
+
+# Built by asherah-go-wasm/build.sh for wasm32-wasip1. The metastore, AWS KMS and logging are host imports.
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+anyhow = "1.0"
+asherah = { version = "1.0.0", path = "../asherah", default-features = false, features = ["ring-crypto"] }
+asherah-config = { version = "1.0.0", path = "../asherah-config", default-features = false }
+base64 = "0.22"
+log = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["raw_value"] }
+zeroize = "1.8"
+
+[lints]
+workspace = true
