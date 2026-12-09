@@ -53,7 +53,9 @@ impl AES256GCM {
     pub const NONCE_SIZE: usize = GCM_NONCE_SIZE;
     pub const TAG_SIZE: usize = 16;
     pub const BLOCK_SIZE: usize = 16;
-    pub const MAX_DATA_SIZE: usize = (((1_u64 << 32) - 2) as usize) * Self::BLOCK_SIZE;
+    // Saturates on 32-bit targets (wasm32), where usize can't hold GCM's 64 GiB limit.
+    pub const MAX_DATA_SIZE: usize =
+        (((1_u64 << 32) - 2) as usize).saturating_mul(Self::BLOCK_SIZE);
 
     pub fn new() -> Self {
         Self
@@ -294,6 +296,8 @@ impl AeadTrait for AES256GCM {
         if key.len() != 32 {
             return Err(anyhow::anyhow!("invalid key size"));
         }
+        // Always false on 32-bit targets, where MAX_DATA_SIZE saturates to usize::MAX.
+        #[allow(clippy::absurd_extreme_comparisons)]
         if data.len() > Self::MAX_DATA_SIZE {
             return Err(anyhow::anyhow!("data length exceeds AES GCM limit"));
         }

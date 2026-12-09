@@ -14,7 +14,12 @@ categories = ["config", "cryptography", "memory-management"]
 anyhow = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-asherah = { version = "1.0.0", path = "../asherah" }
+asherah = { version = "1.0.0", path = "../asherah", default-features = false }
+
+[features]
+default = ["net"]
+# factory_from_config: the built-in metastores and KMS. Without it, resolve() alone (the WebAssembly core).
+net = ["asherah/net", "asherah/hardware-crypto"]
 
 [[test]]
 name = "config_apply_env"

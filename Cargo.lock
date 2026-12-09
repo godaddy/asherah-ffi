@@ -322,6 +322,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "asherah-wasm"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "asherah",
+ "asherah-config",
+ "base64 0.22.1",
+ "log",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "asherah-workspace"
 version = "0.0.0"
 

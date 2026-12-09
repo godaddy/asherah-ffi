@@ -27,9 +27,9 @@ serde_bytes = "0.11"
 blake2 = "0.10"
 base64 = "0.22"
 subtle = "2.5"
-signal-hook = "0.4"
+signal-hook = { version = "0.4", optional = true }
 libc = "0.2"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Memory"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Memory"], optional = true }
 # AES-256-GCM backends, selected via the `hardware-crypto` [default] /
 # `ring-crypto` features. Both are optional; if both end up enabled,
 # `hardware-crypto` takes precedence (see asherah/src/aead.rs).
@@ -43,21 +43,25 @@ hardware-enclave = { version = "0.2.9", default-features = false, features = ["m
 [[bin]]
 name = "asherah-interop"
 path = "src/bin/interop.rs"
+required-features = ["net"]
 
 [features]
-default = ["hardware-crypto"]
+default = ["hardware-crypto", "net"]
+# AWS KMS, the SDK loader, the config builders and drift guard, and the tokio async session paths. Without it the
+# crate is the envelope core with host-supplied Metastore and KeyManagementService, which builds for wasm32.
+net = ["dep:aws-config", "dep:aws-sdk-kms", "dep:aws-types", "dep:tokio", "dep:signal-hook", "dep:windows-sys"]
 # AEAD backend selection. `hardware-crypto` is the default (hardware-rust-crypto,
 # which owns nonce generation). `ring-crypto` opts into ring via
 # `--no-default-features --features ring-crypto`. If both are enabled at once
 # (e.g. `--all-features`), `hardware-crypto` wins — see asherah/src/aead.rs.
 hardware-crypto = ["dep:hardware-rust-crypto"]
 ring-crypto = ["dep:ring"]
-sqlite = ["dep:rusqlite"]
-mysql = ["dep:mysql"]
-postgres = ["dep:postgres", "dep:postgres-native-tls", "dep:native-tls", "dep:openssl"]
-dynamodb = ["dep:aws-sdk-dynamodb"]
-secrets-manager = ["dep:aws-sdk-secretsmanager", "dynamodb"]
-vault = ["dep:reqwest"]
+sqlite = ["dep:rusqlite", "net"]
+mysql = ["dep:mysql", "net"]
+postgres = ["net", "dep:postgres", "dep:postgres-native-tls", "dep:native-tls", "dep:openssl"]
+dynamodb = ["dep:aws-sdk-dynamodb", "net"]
+secrets-manager = ["net", "dep:aws-sdk-secretsmanager", "dynamodb"]
+vault = ["dep:reqwest", "net"]
 cucumber_xlang = []
 
 [dependencies.rusqlite]
@@ -67,12 +71,15 @@ features = ["bundled"]
 
 [dependencies.aws-config]
 version = "1"
+optional = true
 
 [dependencies.aws-types]
 version = "1"
+optional = true
 
 [dependencies.aws-sdk-kms]
 version = "1"
+optional = true
 default-features = false
 features = ["default-https-client", "rt-tokio"]
 
@@ -90,6 +97,7 @@ features = ["default-https-client", "rt-tokio"]
 
 [dependencies.tokio]
 version = "1"
+optional = true
 features = ["rt-multi-thread", "macros"]
 
 [dependencies.mysql]

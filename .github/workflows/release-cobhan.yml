@@ -86,7 +86,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Ensure asherah-go module tag exists for this release
+      - name: Ensure asherah-go and asherah-go-wasm module tags exist for this release
         shell: bash
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
@@ -94,35 +94,36 @@ jobs:
         run: |
           set -euo pipefail
 
-          GO_TAG="asherah-go/${RELEASE_TAG}"
-
           if [[ -z "${RELEASE_TAG}" ]]; then
             echo "::error::Release tag is empty."
             exit 1
           fi
 
-          # For annotated tags, refs/tags/<tag> points at a tag object and
-          # refs/tags/<tag>^{} points at the peeled commit.
-          REMOTE_TAG_OBJECT_SHA="$(git ls-remote --tags origin "refs/tags/${GO_TAG}" | awk '{print $1}')"
-          REMOTE_PEELED_SHA="$(git ls-remote --tags origin "refs/tags/${GO_TAG}^{}" | awk '{print $1}')"
-          REMOTE_EFFECTIVE_SHA="${REMOTE_PEELED_SHA:-$REMOTE_TAG_OBJECT_SHA}"
-
-          if [[ -n "${REMOTE_EFFECTIVE_SHA}" ]]; then
-            echo "Found existing ${GO_TAG} -> ${REMOTE_EFFECTIVE_SHA}"
-            if [[ "${REMOTE_EFFECTIVE_SHA}" != "${RELEASE_SHA}" ]]; then
-              echo "::error::Tag ${GO_TAG} already exists on ${REMOTE_EFFECTIVE_SHA}, expected ${RELEASE_SHA}."
-              exit 1
-            fi
-            echo "Tag already points at this release commit; nothing to do."
-            exit 0
-          fi
-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git tag -a "${GO_TAG}" "${RELEASE_SHA}" -m "Release ${GO_TAG}"
-          git push origin "refs/tags/${GO_TAG}"
-          echo "Created and pushed ${GO_TAG} -> ${RELEASE_SHA}"
+          # asherah-go-wasm embeds its committed asherah.wasm, so the module tag is the whole release.
+          for GO_TAG in "asherah-go/${RELEASE_TAG}" "asherah-go-wasm/${RELEASE_TAG}"; do
+            # For annotated tags, refs/tags/<tag> points at a tag object and
+            # refs/tags/<tag>^{} points at the peeled commit.
+            REMOTE_TAG_OBJECT_SHA="$(git ls-remote --tags origin "refs/tags/${GO_TAG}" | awk '{print $1}')"
+            REMOTE_PEELED_SHA="$(git ls-remote --tags origin "refs/tags/${GO_TAG}^{}" | awk '{print $1}')"
+            REMOTE_EFFECTIVE_SHA="${REMOTE_PEELED_SHA:-$REMOTE_TAG_OBJECT_SHA}"
+
+            if [[ -n "${REMOTE_EFFECTIVE_SHA}" ]]; then
+              echo "Found existing ${GO_TAG} -> ${REMOTE_EFFECTIVE_SHA}"
+              if [[ "${REMOTE_EFFECTIVE_SHA}" != "${RELEASE_SHA}" ]]; then
+                echo "::error::Tag ${GO_TAG} already exists on ${REMOTE_EFFECTIVE_SHA}, expected ${RELEASE_SHA}."
+                exit 1
+              fi
+              echo "Tag already points at this release commit; nothing to do."
+              continue
+            fi
+
+            git tag -a "${GO_TAG}" "${RELEASE_SHA}" -m "Release ${GO_TAG}"
+            git push origin "refs/tags/${GO_TAG}"
+            echo "Created and pushed ${GO_TAG} -> ${RELEASE_SHA}"
+          done
 
   build:
     permissions:
