@@ -381,11 +381,14 @@ pub fn config_from_env() -> crate::Config {
 pub struct DynKms(pub Arc<dyn crate::traits::KeyManagementService>);
 #[async_trait]
 impl crate::traits::KeyManagementService for DynKms {
+    // The sync KMS and metastore calls below can make network round trips,
+    // so they run with stack headroom; see `crate::stack`. The async variants
+    // run on tokio worker threads, which already have enough.
     fn encrypt_key(&self, ctx: &(), key_bytes: &[u8]) -> Result<Vec<u8>, anyhow::Error> {
-        self.0.encrypt_key(ctx, key_bytes)
+        crate::stack::with_stack(|| self.0.encrypt_key(ctx, key_bytes))
     }
     fn decrypt_key(&self, ctx: &(), blob: &[u8]) -> Result<Vec<u8>, anyhow::Error> {
-        self.0.decrypt_key(ctx, blob)
+        crate::stack::with_stack(|| self.0.decrypt_key(ctx, blob))
     }
     async fn encrypt_key_async(
         &self,
@@ -409,13 +412,13 @@ impl Metastore for DynMetastore {
         id: &str,
         created: i64,
     ) -> Result<Option<crate::types::EnvelopeKeyRecord>, anyhow::Error> {
-        self.0.load(id, created)
+        crate::stack::with_stack(|| self.0.load(id, created))
     }
     fn load_latest(
         &self,
         id: &str,
     ) -> Result<Option<crate::types::EnvelopeKeyRecord>, anyhow::Error> {
-        self.0.load_latest(id)
+        crate::stack::with_stack(|| self.0.load_latest(id))
     }
     fn store(
         &self,
@@ -423,7 +426,7 @@ impl Metastore for DynMetastore {
         created: i64,
         ekr: &crate::types::EnvelopeKeyRecord,
     ) -> Result<bool, anyhow::Error> {
-        self.0.store(id, created, ekr)
+        crate::stack::with_stack(|| self.0.store(id, created, ekr))
     }
     fn upsert_config_drift_guard(
         &self,
@@ -431,7 +434,7 @@ impl Metastore for DynMetastore {
         created: i64,
         ekr: &crate::types::EnvelopeKeyRecord,
     ) -> Result<(), anyhow::Error> {
-        self.0.upsert_config_drift_guard(id, created, ekr)
+        crate::stack::with_stack(|| self.0.upsert_config_drift_guard(id, created, ekr))
     }
     fn region_suffix(&self) -> Option<String> {
         self.0.region_suffix()
@@ -1049,6 +1052,15 @@ pub fn factory_from_resolved(
 /// Build a factory from fully resolved config with explicit config-drift guard
 /// repair options.
 pub fn factory_from_resolved_with_config_drift_guard(
+    config: &ResolvedConfig,
+    config_drift_guard: ConfigDriftGuardOptions,
+) -> anyhow::Result<crate::session::PublicFactory<crate::aead::AES256GCM, DynKms, DynMetastore>> {
+    // Building the metastore and KMS clients and checking the drift guard can
+    // make network round trips; see `crate::stack`.
+    crate::stack::with_stack(|| build_factory_from_resolved(config, config_drift_guard))
+}
+
+fn build_factory_from_resolved(
     config: &ResolvedConfig,
     config_drift_guard: ConfigDriftGuardOptions,
 ) -> anyhow::Result<crate::session::PublicFactory<crate::aead::AES256GCM, DynKms, DynMetastore>> {
