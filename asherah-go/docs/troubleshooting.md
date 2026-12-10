@@ -128,8 +128,11 @@ that runs it — make sure it's the same Go binary you'll deploy with.
 ### Alpine/musl LoadError
 
 On Linux, `install-native` installs `libasherah-<arch>-musl.so` when
-the host uses musl libc (it looks for `/lib/ld-musl-*.so.1`) and the
-glibc build otherwise. Loading the glibc build on Alpine fails with
+the host uses musl libc and the glibc build otherwise. It reads the ELF
+interpreter of `/bin/sh`, so a glibc host with Debian's `musl` package
+installed still gets the glibc build. If `/bin/sh` is missing or
+statically linked, it falls back to looking for `/lib/ld-musl-*.so.1`.
+Loading the glibc build on Alpine fails with
 `Error loading shared library ld-linux-x86-64.so.2`.
 
 That detection assumes your build container matches your production

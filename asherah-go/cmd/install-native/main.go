@@ -14,6 +14,7 @@ package main
 import (
 	"bufio"
 	"crypto/sha256"
+	"debug/elf"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -107,13 +108,50 @@ func resolveMusl(goos, libc string, detect func() bool) (bool, error) {
 	}
 }
 
+// hostShell is a dynamically linked binary every Linux image is expected to have. Its ELF
+// interpreter is the host's own dynamic loader, so it says which libc the host runs.
+const hostShell = "/bin/sh"
+
 // muslLoaderGlob matches the musl dynamic loader, e.g. /lib/ld-musl-x86_64.so.1 or
-// /lib/ld-musl-aarch64.so.1. glibc systems never ship it, so its presence identifies musl.
+// /lib/ld-musl-aarch64.so.1. It's only a fallback: Debian's musl package installs it on glibc
+// hosts too.
 const muslLoaderGlob = "/lib/ld-musl-*.so.1"
 
 func hostUsesMusl() bool {
+	if interp, err := elfInterpreter(hostShell); err == nil {
+		return isMuslInterpreter(interp)
+	}
+	// No /bin/sh, or it's statically linked (busybox-static, for example): fall back to
+	// looking for the musl loader.
 	matches, err := filepath.Glob(muslLoaderGlob)
 	return err == nil && len(matches) > 0
+}
+
+// elfInterpreter returns the PT_INTERP path of the ELF binary at path, such as
+// /lib/ld-musl-x86_64.so.1 or /lib64/ld-linux-x86-64.so.2. It returns an error if the
+// binary has none, which is the case for statically linked binaries.
+func elfInterpreter(path string) (string, error) {
+	f, err := elf.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	for _, p := range f.Progs {
+		if p.Type != elf.PT_INTERP {
+			continue
+		}
+		b, err := io.ReadAll(p.Open())
+		if err != nil {
+			return "", fmt.Errorf("read PT_INTERP of %s: %w", path, err)
+		}
+		return strings.TrimRight(string(b), "\x00"), nil
+	}
+	return "", fmt.Errorf("%s has no PT_INTERP (statically linked?)", path)
+}
+
+// isMuslInterpreter reports whether interp, an ELF interpreter path, is the musl loader.
+func isMuslInterpreter(interp string) bool {
+	return strings.HasPrefix(filepath.Base(interp), "ld-musl-")
 }
 
 func assetNameForPlatform(goos, goarch string, musl bool) (string, error) {
