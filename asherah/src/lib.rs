@@ -64,6 +64,7 @@ pub mod session;
 /// session-cache config knobs on `CryptoPolicy`.
 #[doc(hidden)]
 pub mod session_cache;
+mod stack;
 /// Implementation-detail in-memory data store used by integration
 /// tests. External callers should use `metastore::InMemoryMetastore`
 /// for a metastore-shaped equivalent.
