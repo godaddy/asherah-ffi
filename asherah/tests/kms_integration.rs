@@ -66,7 +66,7 @@ mod vault_tests {
         for attempt in 0..3 {
             let container = match GenericImage::new("hashicorp/vault", "1.15.0")
                 .with_exposed_port(8200.tcp())
-                .with_wait_for(WaitFor::message_on_stderr("==> Vault server started!"))
+                .with_wait_for(WaitFor::message_on_stdout("==> Vault server started!"))
                 .with_env_var("VAULT_DEV_ROOT_TOKEN_ID", "test-token")
                 .with_env_var("VAULT_DEV_LISTEN_ADDRESS", "0.0.0.0:8200")
                 .with_startup_timeout(std::time::Duration::from_secs(60))
