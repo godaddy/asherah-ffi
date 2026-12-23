@@ -9,10 +9,17 @@ the full history of changes, including release notes and binary assets.
 
 ## Unreleased
 
+### Rust crates
+
+- Prepare `asherah` and `asherah-ffi` 1.1.0. `asherah-ffi` now requires
+  `asherah` 1.1.0 or newer within the 1.x series; consumers may need to update
+  their lockfiles or conflicting dependency constraints. The default FFI build
+  does not enable Vault.
+
 ### Fixed
 
-- Fixed async Vault client initialization and cleanup so they do not block the
-  caller's async executor.
+- Fixed async Vault client initialization and cleanup in the `asherah` crate so
+  they do not block the caller's async executor.
 
 ### Rust dependency requirements
 

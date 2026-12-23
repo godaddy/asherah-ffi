@@ -1,7 +1,8 @@
 # Releasing
 
-Releases are fully automated. Creating a GitHub Release triggers all build and
-publish workflows.
+Creating a GitHub Release triggers the native-library and language-package
+publishing workflows. Rust crates have a separate crates.io workflow that also
+runs on qualifying pushes to `main`; see [Rust Crates](#rust-crates).
 
 ## How to Release
 
@@ -44,14 +45,36 @@ publish:
 | `publish-maven` | [GitHub Packages (Maven)](https://github.com/godaddy/asherah-ffi/packages) |
 | `publish-rubygems` | [GitHub Packages (RubyGems)](https://github.com/godaddy/asherah-ffi/packages) |
 
+## Rust Crates
+
+The crates.io workflow is separate from the repository-wide GitHub Release. It
+runs when a push to `main` changes any `Cargo.toml` or
+`.github/workflows/publish-crates.yml`, when a GitHub Release is published, or
+when manually dispatched. A push or release publishes for real; only manual
+dispatch offers a dry run. This workflow does not wait for CI, so confirm CI
+and release readiness before merging a version bump.
+
+The workflow requires the `CARGO_REGISTRY_TOKEN` repository secret and checks
+all four crates, skipping versions already on crates.io. It publishes new
+versions in dependency order: `asherah`, `asherah-config`, `asherah-cobhan`,
+then `asherah-ffi`. It waits 30 seconds after each publish for registry index
+propagation, but the next crate can still fail to resolve the new version. A
+dry run does not publish prerequisites, so dependent crate verification may
+fail until the new dependency version is available on crates.io.
+
 ## Version Numbers
 
-Versions are managed by repository variables, not by in-repo manifest files.
-The publish workflows read these variables and auto-increment the patch version
+Rust crate versions are taken from their `Cargo.toml` manifests. A new version
+must be unused on crates.io, and dependent crates must specify an appropriate
+minimum version for any newly required dependency.
+
+Some language package versions are managed by repository variables. Their
+publish workflows read these variables and auto-increment the patch version
 after each successful publish.
 
 | Package | Version source | Variable |
 |---------|---------------|----------|
+| Rust crates | Each crate's `Cargo.toml` | n/a |
 | npm | Repo variable | `NPM_VERSION` |
 | PyPI | Repo variable | `PYPI_VERSION` |
 | NuGet | Repo variable | `NUGET_VERSION` |
@@ -60,8 +83,8 @@ after each successful publish.
 | Server | Release tag | n/a |
 | Cobhan | Release tag | n/a |
 
-In-repo versions (`Cargo.toml`, `pom.xml`, `package.json`, etc.) are
-placeholders used only for local development builds.
+For the language packages, consult the corresponding publishing workflow for
+how its version is selected; do not assume the Rust crate version applies.
 
 ## Verifying a Release
 
