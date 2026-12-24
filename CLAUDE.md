@@ -82,12 +82,19 @@ diverge, they won't catch failures. Specific rules:
 - All npm musl dry-runs use `source "$GITHUB_WORKSPACE/scripts/download-musl-openssl.sh"` —
   same shared script as `publish-npm.yml`. Always use `$GITHUB_WORKSPACE` prefix since
   build steps may run with `working-directory: asherah-node`.
+- The npm arm64 musl build does NOT use Zig. Both `ci.yml` and `publish-npm.yml` run
+  `scripts/build-npm-musl-arm64.sh` inside the same digest-pinned
+  `ghcr.io/rust-cross/rust-musl-cross` (aarch64-musl) container. `zig cc` rejects the
+  Cortex-A53 erratum flag rustc >= 1.98 passes for AArch64 Linux, and the Zig-side
+  workarounds drop the mitigation. Zig must not be on PATH in that job. When bumping the
+  image digest, change both workflows together.
 - The dry-run for a target must use the same `working-directory`, `env`, `docker-options`,
   and `before-script-linux` as the publish workflow. No shortcuts.
 
 ### Shared CI scripts (single source of truth)
 - `scripts/maturin-before-script-linux.sh` — OpenSSL setup for maturin Docker builds
 - `scripts/download-musl-openssl.sh` — Alpine OpenSSL packages for musl builds
+- `scripts/build-npm-musl-arm64.sh` — npm arm64 musl build with the GNU musl cross toolchain
 - `scripts/install-sccache.sh` — sccache install for container jobs
 - `scripts/set-pypi-version.sh` — version patching for PyPI builds
 

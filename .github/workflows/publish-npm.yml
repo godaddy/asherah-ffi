@@ -131,13 +131,12 @@ jobs:
               strip -x *.node
           - host: ubuntu-latest
             target: aarch64-unknown-linux-musl
-            build: |
-              set -e
-              ARCH=aarch64 source "$GITHUB_WORKSPACE/scripts/download-musl-openssl.sh"
-              cd "$GITHUB_WORKSPACE/asherah-node"
-              rustup target add aarch64-unknown-linux-musl
-              npm ci
-              npm run build -- --target aarch64-unknown-linux-musl --zig
+            # GNU musl cross toolchain instead of Zig: `zig cc` rejects the
+            # Cortex-A53 erratum flag rustc >= 1.98 passes for AArch64 Linux.
+            # See scripts/build-npm-musl-arm64.sh. Must match
+            # publish-dry-run-npm-musl-arm64 in ci.yml exactly.
+            container: ghcr.io/rust-cross/rust-musl-cross@sha256:02e790506c5f15a533bc05b3af8719b16a8a2314480f6f0fdc0166432035d9b4 # aarch64-musl
+            build: bash "$GITHUB_WORKSPACE/scripts/build-npm-musl-arm64.sh"
           - host: windows-latest
             target: x86_64-pc-windows-msvc
             build: |
@@ -164,8 +163,21 @@ jobs:
               npm run build -- --target aarch64-pc-windows-msvc
 
     runs-on: ${{ matrix.settings.host }}
+    # Empty for every entry except aarch64-unknown-linux-musl, in which
+    # case the job runs directly on the host runner.
+    container: ${{ matrix.settings.container }}
 
     steps:
+      - name: Install build prerequisites (musl cross container)
+        if: ${{ matrix.settings.container }}
+        shell: bash
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/80-retries
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates cmake curl git perl pkg-config
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
@@ -180,15 +192,17 @@ jobs:
           toolchain: 1.100.1
           targets: ${{ matrix.settings.target }}
 
-      - name: Install Zig (musl builds, with retries)
+      - name: Install Zig (x64 musl build, with retries)
         # See scripts/install-zig.sh for rationale (no-retry flake in
         # mlugg/setup-zig@v2 was blocking dry-runs in CI).
-        if: contains(matrix.settings.target, 'musl')
+        # arm64 musl uses the GNU cross toolchain container instead and
+        # must NOT have zig on PATH (see scripts/build-npm-musl-arm64.sh).
+        if: matrix.settings.target == 'x86_64-unknown-linux-musl'
         shell: bash
         run: bash "$GITHUB_WORKSPACE/scripts/install-zig.sh"
 
-      - name: Install cargo-zigbuild (musl builds)
-        if: contains(matrix.settings.target, 'musl')
+      - name: Install cargo-zigbuild (x64 musl build)
+        if: matrix.settings.target == 'x86_64-unknown-linux-musl'
         uses: taiki-e/install-action@7f4eb899022d8fe70b20c4f3de697aa85c309026 # v2.85.11
         with:
           tool: cargo-zigbuild

@@ -8,9 +8,9 @@
 # pins a known-good Zig version compatible with cargo-zigbuild.
 #
 # Used by:
-#   - .github/workflows/ci.yml         (4 call sites: node-musl-x64,
-#                                       node-musl-arm64, cobhan-musl-x64,
-#                                       cobhan-musl-arm64)
+#   - .github/workflows/ci.yml         (node-musl-x64, cobhan-musl-x64,
+#                                       cobhan-musl-arm64; node-musl-arm64
+#                                       uses scripts/build-npm-musl-arm64.sh)
 #   - .github/workflows/publish-npm.yml
 #   - .github/workflows/release-cobhan.yml
 #
