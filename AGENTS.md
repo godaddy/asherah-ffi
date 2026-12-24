@@ -82,12 +82,11 @@ diverge, they won't catch failures. Specific rules:
 - All npm musl dry-runs use `source "$GITHUB_WORKSPACE/scripts/download-musl-openssl.sh"` —
   same shared script as `publish-npm.yml`. Always use `$GITHUB_WORKSPACE` prefix since
   build steps may run with `working-directory: asherah-node`.
-- The npm arm64 musl build does NOT use Zig. Both `ci.yml` and `publish-npm.yml` run
-  `scripts/build-npm-musl-arm64.sh` inside the same digest-pinned
-  `ghcr.io/rust-cross/rust-musl-cross` (aarch64-musl) container. `zig cc` rejects the
-  Cortex-A53 erratum flag rustc >= 1.98 passes for AArch64 Linux, and the Zig-side
-  workarounds drop the mitigation. Zig must not be on PATH in that job. When bumping the
-  image digest, change both workflows together.
+- The npm arm64 musl build (`ci.yml` and `publish-npm.yml`) must
+  `source "$GITHUB_WORKSPACE/scripts/zig-drop-cortex-a53-flag.sh"` before `npm run build`.
+  rustc >= 1.98 passes `--fix-cortex-a53-843419` for AArch64 Linux, `zig cc` rejects it,
+  and the napi CLI's Zig wrapper does not strip it; the shim does. The addon is therefore
+  linked without the Cortex-A53 erratum mitigation (see issue #408).
 - The `npm-musl-alpine-smoke` job loads both npm musl addons in `node:24-alpine`
   (arm64 under QEMU) and runs `npm test` via `scripts/smoke-test-npm-alpine.sh`. It is the
   only CI coverage that executes a musl build of asherah-node; do not remove it.
@@ -97,7 +96,7 @@ diverge, they won't catch failures. Specific rules:
 ### Shared CI scripts (single source of truth)
 - `scripts/maturin-before-script-linux.sh` — OpenSSL setup for maturin Docker builds
 - `scripts/download-musl-openssl.sh` — Alpine OpenSSL packages for musl builds
-- `scripts/build-npm-musl-arm64.sh` — npm arm64 musl build with the GNU musl cross toolchain
+- `scripts/zig-drop-cortex-a53-flag.sh` — Zig shim for the npm arm64 musl build
 - `scripts/install-sccache.sh` — sccache install for container jobs
 - `scripts/set-pypi-version.sh` — version patching for PyPI builds
 

@@ -1604,34 +1604,42 @@ jobs:
 
   publish-dry-run-npm-musl-arm64:
     runs-on: ubuntu-latest
-    # GNU musl cross toolchain instead of Zig: `zig cc` rejects the
-    # Cortex-A53 erratum flag rustc >= 1.98 passes for AArch64 Linux.
-    # See scripts/build-npm-musl-arm64.sh. Must match the
-    # aarch64-unknown-linux-musl entry in publish-npm.yml exactly.
-    container: ghcr.io/rust-cross/rust-musl-cross@sha256:02e790506c5f15a533bc05b3af8719b16a8a2314480f6f0fdc0166432035d9b4 # aarch64-musl
     permissions:
       contents: read
     steps:
-      - name: Install build prerequisites (musl cross container)
-        shell: bash
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/80-retries
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates cmake curl git perl pkg-config
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 20
       - uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100.1
         with:
           toolchain: 1.100.1
           targets: aarch64-unknown-linux-musl
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 20
+      - name: Install Zig (with retries)
+        # Replaces `mlugg/setup-zig@v2`, which has no internal retry —
+        # a single transient `fetch failed` blocked PR CI repeatedly.
+        # `scripts/install-zig.sh` wraps curl with `--retry 10` plus an
+        # outer 3-attempt loop, and is shared with the publish
+        # workflows so dry-runs can't drift.
+        shell: bash
+        run: bash "$GITHUB_WORKSPACE/scripts/install-zig.sh"
+      - uses: taiki-e/install-action@7f4eb899022d8fe70b20c4f3de697aa85c309026 # v2.85.11
+        with:
+          tool: cargo-zigbuild
       - name: Build asherah-node for aarch64-musl
         working-directory: asherah-node
         shell: bash
-        run: bash "$GITHUB_WORKSPACE/scripts/build-npm-musl-arm64.sh"
+        run: |
+          set -e
+          ARCH=aarch64 source "$GITHUB_WORKSPACE/scripts/download-musl-openssl.sh"
+          # `zig cc` rejects the Cortex-A53 erratum flag rustc >= 1.98 passes
+          # for AArch64 Linux; this shim drops it. Same line in publish-npm.yml.
+          source "$GITHUB_WORKSPACE/scripts/zig-drop-cortex-a53-flag.sh"
+          rustup target add aarch64-unknown-linux-musl
+          npm ci
+          npm run build -- --target aarch64-unknown-linux-musl --zig
+          sort "$ZIG_A53_SHIM_LOG" | uniq -c
+          ls *.node || { echo "ERROR: No .node file produced"; exit 1; }
       - name: Upload musl addon for Alpine smoke test
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

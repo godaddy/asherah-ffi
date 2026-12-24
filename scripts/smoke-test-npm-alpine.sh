@@ -48,7 +48,15 @@ echo "--- environment"
 cat /etc/alpine-release
 node --version
 echo "--- shared library resolution"
-ldd index.node
+# musl ldd exits non-zero here even for a good addon: the napi_* symbols
+# are exported by the node executable and only resolve once node loads the
+# addon. Hide those lines, and fail only on a missing shared library.
+LDD_OUT="$(ldd index.node 2>&1 || true)"
+echo "$LDD_OUT" | grep -v 'napi_.*symbol not found' || true
+if echo "$LDD_OUT" | grep -q 'Error loading shared library\|=> not found'; then
+  echo "::error::index.node needs a shared library this image does not provide"
+  exit 1
+fi
 
 echo "--- load through the npm wrapper"
 node -e '
