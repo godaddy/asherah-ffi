@@ -1652,7 +1652,7 @@ jobs:
   # runs `npm test` against them. The dry-runs alone only prove the addon
   # links; nothing else in CI loads a musl build of asherah-node.
   npm-musl-alpine-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     needs:
       - publish-dry-run-npm-musl-x64
       - publish-dry-run-npm-musl-arm64
