@@ -1,6 +1,25 @@
 # Publishing Guide
 
-All publish workflows are triggered automatically on GitHub Release creation, or can be run manually via Actions → workflow_dispatch.
+Publishing triggers differ by package. A GitHub Release starts the native-library
+and language-package release workflows. Rust crates can also be published by a
+qualifying push to `main`, as described below.
+
+## Rust crates (publish-crates)
+
+The crates.io workflow runs on a push to `main` that changes any `Cargo.toml` or
+`.github/workflows/publish-crates.yml`, on GitHub Release publication, or by
+manual dispatch. Push and release runs publish for real; only manual dispatch
+has a dry-run option. The workflow needs the `CARGO_REGISTRY_TOKEN` repository
+secret and does not wait for CI, so verify CI and release readiness before a
+qualifying merge.
+
+Crate versions come from their `Cargo.toml` files. The workflow checks all four
+crates, skips versions already on crates.io, and publishes new versions in
+order: `asherah`, `asherah-config`, `asherah-cobhan`, then `asherah-ffi`. It
+waits 30 seconds after each publish for registry index propagation, but that
+delay does not guarantee the next crate can resolve the new version. A dry run
+never publishes prerequisites, so dependent crate verification may fail until
+the new dependency version is available on crates.io.
 
 ## Native Libraries (release-cobhan)
 

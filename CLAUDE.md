@@ -82,12 +82,21 @@ diverge, they won't catch failures. Specific rules:
 - All npm musl dry-runs use `source "$GITHUB_WORKSPACE/scripts/download-musl-openssl.sh"` —
   same shared script as `publish-npm.yml`. Always use `$GITHUB_WORKSPACE` prefix since
   build steps may run with `working-directory: asherah-node`.
+- The npm arm64 musl build (`ci.yml` and `publish-npm.yml`) must
+  `source "$GITHUB_WORKSPACE/scripts/zig-drop-cortex-a53-flag.sh"` before `npm run build`.
+  rustc >= 1.98 passes `--fix-cortex-a53-843419` for AArch64 Linux, `zig cc` rejects it,
+  and the napi CLI's Zig wrapper does not strip it; the shim does. The addon is therefore
+  linked without the Cortex-A53 erratum mitigation (see issue #408).
+- The `npm-musl-alpine-smoke` job loads both npm musl addons in `node:24-alpine`
+  (arm64 under QEMU) and runs `npm test` via `scripts/smoke-test-npm-alpine.sh`. It is the
+  only CI coverage that executes a musl build of asherah-node; do not remove it.
 - The dry-run for a target must use the same `working-directory`, `env`, `docker-options`,
   and `before-script-linux` as the publish workflow. No shortcuts.
 
 ### Shared CI scripts (single source of truth)
 - `scripts/maturin-before-script-linux.sh` — OpenSSL setup for maturin Docker builds
 - `scripts/download-musl-openssl.sh` — Alpine OpenSSL packages for musl builds
+- `scripts/zig-drop-cortex-a53-flag.sh` — Zig shim for the npm arm64 musl build
 - `scripts/install-sccache.sh` — sccache install for container jobs
 - `scripts/set-pypi-version.sh` — version patching for PyPI builds
 
@@ -95,11 +104,11 @@ Changing any of these affects all publish workflows AND dry-runs simultaneously.
 That's the point — they can't drift.
 
 ### Rust toolchain
-- `rust-toolchain.toml` pins the workspace to 1.97.1 with Linux targets only
-- `dtolnay/rust-toolchain` in CI MUST use the `@1.97.1` SHA (`2c7215f132e9ebf062739d9130488b56d53c060c`),
+- `rust-toolchain.toml` pins the workspace to 1.100.1 with Linux targets only
+- `dtolnay/rust-toolchain` in CI MUST use the `@1.100.1` SHA (`be52e43a62bf64eb2a436df752ae83cd2f34e88b`),
   not `@stable`. Using `@stable` installs cross-compile targets for the wrong toolchain
   since `rust-toolchain.toml` overrides which toolchain cargo actually uses.
-- arm64 container jobs use `rust:1.97-bookworm` image
+- arm64 container jobs use `rust:1.100-bookworm` image
 - Fuzz and sanitizer jobs use `nightly` (independent of the pinned version)
 
 ## CI/CD Rules (hard-won, do not violate)
@@ -171,7 +180,7 @@ That's the point — they can't drift.
 
 ## Coding Conventions
 
-- Rust edition 2021; minimum supported version 1.94.1 (toolchain pinned to 1.97.1)
+- Rust edition 2021; minimum supported version 1.94.1 (toolchain pinned to 1.100.1)
 - Keep changes minimal and focused
 - Use existing types and JSON field names in `types.rs` for cross-language compatibility
 - Never log sensitive material; locked buffers scrub on free

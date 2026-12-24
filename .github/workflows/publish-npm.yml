@@ -134,10 +134,14 @@ jobs:
             build: |
               set -e
               ARCH=aarch64 source "$GITHUB_WORKSPACE/scripts/download-musl-openssl.sh"
+              # `zig cc` rejects the Cortex-A53 erratum flag rustc >= 1.98 passes
+              # for AArch64 Linux; this shim drops it. Same line in ci.yml.
+              source "$GITHUB_WORKSPACE/scripts/zig-drop-cortex-a53-flag.sh"
               cd "$GITHUB_WORKSPACE/asherah-node"
               rustup target add aarch64-unknown-linux-musl
               npm ci
               npm run build -- --target aarch64-unknown-linux-musl --zig
+              sort "$ZIG_A53_SHIM_LOG" | uniq -c
           - host: windows-latest
             target: x86_64-pc-windows-msvc
             build: |
@@ -175,9 +179,9 @@ jobs:
           node-version: 20
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # 1.97.1
+        uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100.1
         with:
-          toolchain: 1.97.1
+          toolchain: 1.100.1
           targets: ${{ matrix.settings.target }}
 
       - name: Install Zig (musl builds, with retries)

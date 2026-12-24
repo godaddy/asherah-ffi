@@ -153,10 +153,7 @@ fn legacy_encrypt_surface_error_when_load_latest_inconsistent() {
             _created: i64,
             _ekr: &EnvelopeKeyRecord,
         ) -> Result<bool, anyhow::Error> {
-            if id.contains("_IK_") && self.armed.swap(false, Ordering::SeqCst) {
-                return Ok(false);
-            }
-            Ok(true)
+            Ok(!(id.contains("_IK_") && self.armed.swap(false, Ordering::SeqCst)))
         }
     }
 
