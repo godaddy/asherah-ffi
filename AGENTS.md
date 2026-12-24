@@ -88,6 +88,9 @@ diverge, they won't catch failures. Specific rules:
   Cortex-A53 erratum flag rustc >= 1.98 passes for AArch64 Linux, and the Zig-side
   workarounds drop the mitigation. Zig must not be on PATH in that job. When bumping the
   image digest, change both workflows together.
+- The `npm-musl-alpine-smoke` job loads both npm musl addons in `node:24-alpine`
+  (arm64 under QEMU) and runs `npm test` via `scripts/smoke-test-npm-alpine.sh`. It is the
+  only CI coverage that executes a musl build of asherah-node; do not remove it.
 - The dry-run for a target must use the same `working-directory`, `env`, `docker-options`,
   and `before-script-linux` as the publish workflow. No shortcuts.
 
